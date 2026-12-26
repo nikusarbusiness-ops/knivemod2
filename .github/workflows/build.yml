@@ -1,0 +1,41 @@
+name: build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ZIP entpacken und prüfen
+        run: |
+          ZIP=$(ls knifemod*.zip 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$ZIP" ]; then echo "::error::Keine knifemod*.zip im Repository"; exit 1; fi
+          echo "Baue aus: $ZIP"
+          rm -rf mod && unzip -q "$ZIP" -d mod
+          for f in build.gradle settings.gradle gradle.properties \
+                   src/main/resources/fabric.mod.json \
+                   src/main/resources/knifemod.mixins.json \
+                   src/main/java/at/knifemod/KnifeMod.java \
+                   src/main/resources/assets/knifemod/textures/item/pin.png; do
+            if [ ! -f "mod/$f" ]; then echo "::error::Datei fehlt: $f"; exit 1; fi
+          done
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+
+      - name: Mod bauen
+        run: gradle build --stacktrace
+        working-directory: mod
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: knifemod
+          path: mod/build/libs/*.jar
+          if-no-files-found: error
